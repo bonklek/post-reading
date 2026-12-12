@@ -9,8 +9,9 @@ await rm(outDir, { recursive: true, force: true });
 await mkdir(resolve(outDir, "dist"), { recursive: true });
 
 await esbuild.build({
-  entryPoints: [resolve("src/milxdy/content.ts")],
-  outfile: resolve(outDir, manifest.contentEntry),
+  entryPoints: { content: "src/milxdy/content.ts", audio: "src/milxdy/audio-conversion-entry.ts" },
+  outdir: resolve(outDir, "dist"),
+  loader: { ".css": "text" },
   bundle: true,
   format: "esm",
   platform: "browser",
@@ -24,6 +25,7 @@ await esbuild.build({
   },
 });
 
+await copyFile("milxdy.acceptance.json", resolve(outDir, "milxdy.acceptance.json"));
 await copyFile("milxdy/milxdy.app.json", resolve(outDir, "milxdy.app.json"));
 await copyFile("milxdy.compatibility.json", resolve(outDir, "milxdy.compatibility.json"));
 

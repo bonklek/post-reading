@@ -2,14 +2,13 @@
   "manifestVersion": 1,
   "id": "post-reading",
   "name": "Post-reading",
-  "version": "0.2.0-sdk.1",
+  "version": "0.2.0-sdk.8",
   "description": "External Post-reading reference package for the milXdy reviewed custom-build App SDK.",
   "packageKind": "app",
   "sdk": {
-    "minVersion": "0.2.3",
-    "targetVersion": "0.2.3",
+    "minVersion": "0.2.5",
+    "targetVersion": "0.2.5",
     "notes": [
-      "Reference integration for bonklek/milXdy issue #18.",
       "Uses the public lifecycle, surface delivery, scheduler, cancellation, diagnostics, rescan, and routed-message context."
     ]
   },
@@ -84,11 +83,15 @@
   "surfaces": [
     "tweet",
     "xArticle",
+    "directMessage",
+    "document",
+    "route",
     "overlayApp"
   ],
   "deliverySurfaces": [
     "tweet",
-    "xArticle"
+    "xArticle",
+    "directMessage"
   ],
   "lifecycle": {
     "mode": "runtime",
@@ -110,6 +113,9 @@
       "surfaces": [
         "tweet",
         "xArticle",
+        "directMessage",
+        "document",
+        "route",
         "overlayApp"
       ],
       "presentation": "userAction"
@@ -195,7 +201,8 @@
     ],
     "dataNotes": [
       "Reads selected public post text, quote text, link metadata, and optional image text.",
-      "Custom TTS sends selected text to the endpoint explicitly configured by the user."
+      "Custom TTS sends selected text to the endpoint explicitly configured by the user.",
+      "DM reading requires review and uses only browser speech. Browser voices can use remote services."
     ],
     "localStorageNotes": [
       "Stores reader settings in sync storage and voice-boundary results in local storage."
@@ -221,10 +228,28 @@
     "status": "reviewed",
     "sourceUrl": "https://github.com/bonklek/post-reading",
     "reviewedBy": "milXdy App SDK reference integration",
-    "reviewedAt": "2026-07-21",
+    "reviewedAt": "2026-12-12",
     "notes": [
       "This package intentionally replaces the bundled Post-reading app only in a reviewed custom build.",
       "Storage and asset URLs use declared public SDK capabilities. Host-provided OCR assets and background handlers remain transitional reviewed dependencies."
     ]
-  }
+  },
+  "pageContextActions": [
+    {
+      "id": "convert-audio",
+      "label": "Post-reading: Review and download as MP3",
+      "entry": "dist/audio.js",
+      "documentUrlPatterns": [
+        "http://*/*",
+        "https://*/*"
+      ]
+    }
+  ],
+  "contextualPostActions": [
+    {
+      "id": "reviewMp3",
+      "label": "Export as MP3",
+      "placement": "shareMenu"
+    }
+  ]
 }
