@@ -20,7 +20,8 @@ export class HighlightProgressClock {
   private pausedAt: number | null = null;
 
   observe(state: HighlightProgressState, now: number): void {
-    const chunkKey = `${state.chunkIndex}:${state.chunkStart ?? -1}`;
+    // The first real boundary can have the same offset as the priming placeholder.
+    const chunkKey = `${state.chunkIndex}:${state.chunkStart ?? -1}:${state.hasSyncedBoundaries}`;
     if (chunkKey !== this.chunkKey) {
       this.chunkKey = chunkKey;
       this.chunkStartedAt = now;
@@ -63,7 +64,9 @@ export class HighlightProgressClock {
     }
     // A slow voice can spend more than one tick starting or announcing the author.
     // Keep estimates out of the title until speech catches up or genuinely stalls.
-    if ((boundaryIndex ?? state.chunkStart) < firstTarget && now - this.boundaryObservedAt < 2000) {
+    const awaitingFirstWord = !state.hasSyncedBoundaries && boundaryIndex === state.chunkStart;
+    const prefixGrace = awaitingFirstWord ? 5_000 : 2_000;
+    if ((boundaryIndex ?? state.chunkStart) < firstTarget && now - this.boundaryObservedAt < prefixGrace) {
       return boundaryIndex;
     }
     const boundaryAge = Math.max(0, now - this.boundaryObservedAt);
