@@ -23,6 +23,7 @@ export class SpeechController {
   private currentStartPrimed = false;
   private activeHasSyncedBoundaries = false;
   private activeStarted = false;
+  private mediaTimed = false;
   private startWatchdog: number | null = null;
   private state: SpeechState = {
     status: "idle",
@@ -180,6 +181,9 @@ export class SpeechController {
 
   jumpToCharIndex(charIndex: number): void {
     if (!this.state.text) return;
+    const chunk = this.chunks[this.index];
+    if (chunk && charIndex >= chunk.offset && charIndex < chunk.offset + chunk.text.length &&
+        this.session?.seekToCharIndex?.(charIndex - chunk.offset)) return;
     const wasPaused = this.state.status === "paused";
     this.restartFrom(this.state.text, this.state.title || "Post-reading", charIndex, wasPaused, true);
   }
@@ -195,7 +199,7 @@ export class SpeechController {
       this.session.resume();
       this.setState("speaking", this.state.title, this.state.text, null, this.state.charIndex, this.state.charLength, this.state.boundaryElapsedTime);
     } else if (this.state.status === "speaking") {
-      const pauseAt = this.state.charIndex ?? this.state.chunkStart ?? null;
+      const pauseAt = this.mediaTimed ? this.state.charIndex : this.state.charIndex ?? this.state.chunkStart;
       const charLength = this.state.charLength;
       const boundaryElapsedTime = this.state.boundaryElapsedTime;
       const title = this.state.title;
@@ -261,44 +265,15 @@ export class SpeechController {
     const generation = ++this.generation;
     const pendingAbort = new AbortController();
     this.pendingAbort = pendingAbort;
-    const failPlayback = (message: string) => {
-      if (generation !== this.generation) return;
-      const fallback = !this.activeStarted && this.state.status === "speaking"
-        ? this.engine.getLocalFallback?.()
-        : null;
-      this.stopActiveSession();
-      if (!fallback) {
-        this.setState("error", title, fullText, message);
-        return;
-      }
-      this.engine = fallback;
-      this.currentStartPrimed = true;
-      const retryGeneration = this.generation;
-      // Allow Chrome to process cancellation before replacing its native utterance.
-      (globalThis.window?.setTimeout || globalThis.setTimeout)(() => {
-        if (retryGeneration === this.generation) this.startCurrentChunk(title, fullText);
-      }, 0);
-    };
+    const failPlayback = (message: string) => this.failPlayback(generation, title, fullText, message);
     this.engine.speak({
       text: chunk.text,
       settings: this.settings,
       signal: pendingAbort.signal,
-      onStart: () => {
-        if (generation !== this.generation) return;
-        this.activeStarted = true;
-        this.clearStartWatchdog();
-        this.setState(this.state.status, title, fullText, null, this.state.charIndex, this.state.charLength, this.state.boundaryElapsedTime);
-      },
+      onStart: (timed) => this.acknowledgeStart(generation, title, fullText, timed),
       onBoundary: (event) => {
         if (generation !== this.generation) return;
-        this.activeStarted = true;
-        this.activeHasSyncedBoundaries = true;
-        const voiceURI = this.engine.getPreferredVoice?.()?.voiceURI || null;
-        if (voiceURI && this.observedVoiceURI !== voiceURI) {
-          this.observedVoiceURI = voiceURI;
-          this.onObservedBoundary?.(voiceURI);
-        }
-        this.clearStartWatchdog();
+        this.observeBoundary(event.estimated);
         const charIndex = chunk.offset + event.charIndex;
         this.setState(this.state.status === "paused" ? "paused" : "speaking", title, fullText, null, charIndex, event.charLength, event.elapsedTime ?? null);
       },
@@ -337,6 +312,54 @@ export class SpeechController {
     });
   }
 
+  private failPlayback(generation: number, title: string, fullText: string, message: string): void {
+    if (generation !== this.generation) return;
+    const fallback = !this.activeStarted && this.state.status === "speaking"
+      ? this.engine.getLocalFallback?.()
+      : null;
+    this.stopActiveSession();
+    if (!fallback) {
+      this.setState("error", title, fullText, message);
+      return;
+    }
+    this.engine = fallback;
+    this.currentStartPrimed = true;
+    const retryGeneration = this.generation;
+    // Allow Chrome to process cancellation before replacing its native utterance.
+    (globalThis.window?.setTimeout || globalThis.setTimeout)(() => {
+      if (retryGeneration === this.generation) this.startCurrentChunk(title, fullText);
+    }, 0);
+  }
+
+  mediaProgress(): (() => number) | undefined {
+    return this.mediaTimed ? this.session?.mediaProgress : undefined;
+  }
+
+  private acknowledgeStart(generation: number, title: string, fullText: string, timed = false): void {
+    if (generation !== this.generation) return;
+    this.activeStarted = true;
+    this.mediaTimed = timed;
+    this.clearStartWatchdog();
+    if (timed) {
+      this.activeHasSyncedBoundaries = false;
+      this.setState(this.state.status, title, fullText, null);
+    } else {
+      const { status, charIndex, charLength, boundaryElapsedTime } = this.state;
+      this.setState(status, title, fullText, null, charIndex, charLength, boundaryElapsedTime);
+    }
+  }
+
+  private observeBoundary(estimated = false): void {
+    this.activeStarted = true;
+    this.activeHasSyncedBoundaries = !estimated;
+    const voiceURI = this.engine.getPreferredVoice?.()?.voiceURI || null;
+    if (voiceURI && this.observedVoiceURI !== voiceURI) {
+      this.observedVoiceURI = voiceURI;
+      this.onObservedBoundary?.(voiceURI);
+    }
+    this.clearStartWatchdog();
+  }
+
   private stopActiveSession(): void {
     this.generation += 1;
     this.voiceProbeAbort?.abort(SUPERSEDED_VOICE_PROBE);
@@ -347,6 +370,7 @@ export class SpeechController {
     this.pendingAbort = null;
     this.session?.stop();
     this.session = null;
+    this.mediaTimed = false;
     this.clearStartWatchdog();
     this.activeHasSyncedBoundaries = false;
     this.activeStarted = false;
@@ -383,6 +407,7 @@ export class SpeechController {
       charIndex: typeof charIndex === "number" && Number.isFinite(charIndex) && charIndex >= 0 ? charIndex : null,
       charLength,
       boundaryElapsedTime,
+      mediaTimed: this.mediaTimed,
       hasSyncedBoundaries: this.hasSyncedBoundaries(),
       hasStarted: this.activeStarted,
       isPriming,
