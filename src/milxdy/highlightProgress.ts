@@ -1,5 +1,6 @@
 export type HighlightProgressState = {
   status: string;
+  text?: string;
   chunkIndex: number;
   chunkStart: number | null;
   charIndex: number | null;
@@ -48,12 +49,22 @@ export class HighlightProgressClock {
     }
   }
 
-  resolveIndex(state: HighlightProgressState, now: number, charsPerSecond: number, chunkEnd: number): number | null {
+  resolveIndex(state: HighlightProgressState, now: number, charsPerSecond: number, chunkEnd: number, firstTarget = 0): number | null {
     if (state.chunkStart === null) return null;
     this.observe(state, now);
-    const boundaryIndex = state.charIndex ?? this.boundaryIndex;
+    let boundaryIndex = state.charIndex ?? this.boundaryIndex;
+    // Web Speech includes the opening quote in the first spoken word.
+    if (boundaryIndex !== null && boundaryIndex + 1 === firstTarget && state.text?.[boundaryIndex] === '"') {
+      boundaryIndex = firstTarget;
+      this.lastResolvedIndex = firstTarget;
+    }
     if (state.status !== "speaking") {
       return this.lastResolvedIndex ?? boundaryIndex ?? state.chunkStart;
+    }
+    // A slow voice can spend more than one tick starting or announcing the author.
+    // Keep estimates out of the title until speech catches up or genuinely stalls.
+    if ((boundaryIndex ?? state.chunkStart) < firstTarget && now - this.boundaryObservedAt < 2000) {
+      return boundaryIndex;
     }
     const boundaryAge = Math.max(0, now - this.boundaryObservedAt);
     if (state.hasSyncedBoundaries && boundaryIndex !== null && boundaryAge < BOUNDARY_STALL_MS) {

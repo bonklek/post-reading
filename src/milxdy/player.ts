@@ -167,6 +167,7 @@ export class MiniPlayer {
     card.append(shell, this.settingsPanel, resizeSide, resizeBottom, resizeGripLeft, resizeGripRight);
     this.root.append(card);
     document.body.appendChild(this.root);
+    window.addEventListener("resize", this.onResize);
     this.originalParent = document.body;
     this.renderSettings();
   }
@@ -289,6 +290,7 @@ export class MiniPlayer {
   }
 
   dispose(): void {
+    window.removeEventListener("resize", this.onResize);
     this.accessibility.dispose();
     this.stopProbe();
     this.cancelMove?.();
@@ -315,18 +317,24 @@ export class MiniPlayer {
     this.playButton.title = label;
   }
 
+  private readonly onResize = () => this.applyFrameLayout();
+
   applyFrameLayout(): void {
     if (this.root.dataset.attached) return;
-    const width = Math.min(this.width, innerWidth - 32);
+    const rail = document.querySelector(".milxdy-overlay-dock-rail")?.getBoundingClientRect();
+    const atLeft = rail && rail.width && rail.left < innerWidth / 2;
+    const left = atLeft ? rail.right + 16 : 16;
+    const limit = rail?.width && !atLeft ? rail.left - 16 : innerWidth - 16;
+    const width = Math.max(0, Math.min(this.width, limit - left));
     this.root.style.width = width + "px";
     this.root.style.height = this.settingsPanel.hidden ? "auto" : Math.min(this.height, innerHeight - 32) + "px";
     this.root.style.setProperty("--post-reading-settings-max-height", this.height + "px");
     const height = this.root.offsetHeight || 120;
-    const right = innerWidth - width - 16;
+    const right = limit - width;
     const bottom = innerHeight - height - 16;
     const x = this.position?.x ?? (this.settings.playerPosition.endsWith("left") ? 16 : right);
     const y = this.position?.y ?? (this.settings.playerPosition.startsWith("top") ? 84 : bottom);
-    this.root.style.left = Math.max(16, Math.min(x, right)) + "px";
+    this.root.style.left = Math.max(left, Math.min(x, right)) + "px";
     this.root.style.top = Math.max(16, Math.min(y, bottom)) + "px";
     this.root.style.right = "auto";
   }
