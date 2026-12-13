@@ -1,3 +1,4 @@
+import { splitHighlightParts, splitSmoothParts } from "./reading-segments";
 export type HighlightTokenMode = "word" | "smooth";
 
 export type HighlightTextSegment = {
@@ -526,22 +527,6 @@ function createHighlightToken(
   span.dataset.postReadingLength = String(text.length);
   span.textContent = text;
   return span;
-}
-
-function splitHighlightParts(text: string, mode: HighlightTokenMode): string[] {
-  return mode === "smooth" ? splitSmoothParts(text) : text.match(/\S+|\s+/g) || [];
-}
-
-function splitSmoothParts(text: string): string[] {
-  const raw = text.match(/[\p{L}\p{N}_'-]+[^\s\p{L}\p{N}_'-]*(?:[\s\u00a0]+)?|[^\s\p{L}\p{N}_'-]+(?:[\s\u00a0]+)?|[\s\u00a0]+/gu) || [];
-  const parts: string[] = [];
-  for (const part of raw) {
-    if (!part) continue;
-    const last = parts[parts.length - 1];
-    if (/^\s+$/.test(part) && last && !/\s$/.test(last)) parts[parts.length - 1] += part;
-    else parts.push(part);
-  }
-  return parts;
 }
 
 function readableTokenLength(value: string): number {
