@@ -2,12 +2,12 @@
   "manifestVersion": 1,
   "id": "post-reading",
   "name": "Post-reading",
-  "version": "0.2.0-sdk.8",
+  "version": "0.2.0-sdk.9",
   "description": "External Post-reading reference package for the milXdy reviewed custom-build App SDK.",
   "packageKind": "app",
   "sdk": {
     "minVersion": "0.2.5",
-    "targetVersion": "0.2.5",
+    "targetVersion": "0.2.6",
     "notes": [
       "Uses the public lifecycle, surface delivery, scheduler, cancellation, diagnostics, rescan, and routed-message context."
     ]
