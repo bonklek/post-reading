@@ -16,6 +16,7 @@ export type TtsEngineCapabilities = {
 export type TtsRequest = {
   text: string;
   settings: PostReadingSettings;
+  playbackIntent?: () => "playing" | "paused" | "stopped";
   onBoundary: (boundary: TtsBoundary) => void;
   onEnd: () => void;
   onError: (message: string) => void;
@@ -137,13 +138,16 @@ export class CustomHttpTtsEngine implements TtsEngine {
     });
     if (!response.ok) throw new Error(`Custom TTS endpoint returned HTTP ${response.status}.`);
 
-    const payload = normalizeCustomResponse(await response.json());
+    const raw = await response.json();
+    if (request.playbackIntent?.() === "stopped") throw new Error("Speech request was superseded.");
+    const payload = normalizeCustomResponse(raw);
     const audio = new Audio(payload.audioUrl);
     audio.volume = request.settings.volume;
     const timers = new Set<number>();
     let stopped = false;
     let startedAt = 0;
     let pausedAt = 0;
+    let playing = false;
 
     const clearTimers = () => {
       for (const timer of timers) window.clearTimeout(timer);
@@ -175,31 +179,47 @@ export class CustomHttpTtsEngine implements TtsEngine {
       request.onError("Custom TTS audio playback failed.");
     });
 
-    await audio.play();
-    scheduleBoundaries(0);
+    const stop = () => {
+      stopped = true;
+      playing = false;
+      abort.abort();
+      clearTimers();
+      audio.pause();
+      audio.removeAttribute("src");
+      audio.load();
+      if (payload.revokeUrl) URL.revokeObjectURL(payload.audioUrl);
+    };
+    if (request.playbackIntent?.() !== "paused") {
+      await audio.play();
+      if (request.playbackIntent?.() === "stopped") {
+        stop();
+        throw new Error("Speech request was superseded.");
+      }
+      if (request.playbackIntent?.() === "paused") {
+        audio.pause();
+        pausedAt = Number.isFinite(audio.currentTime) ? audio.currentTime : 0;
+      } else {
+        playing = true;
+        scheduleBoundaries(0);
+      }
+    }
 
     return {
       hasSyncedBoundaries: request.settings.customTtsTimingMode === "engine" && payload.boundaries.length > 0,
       pause: () => {
-        if (stopped) return;
+        if (stopped || !playing) return;
         pausedAt = currentElapsed();
+        playing = false;
         audio.pause();
         clearTimers();
       },
       resume: () => {
         if (stopped) return;
+        playing = true;
         void audio.play();
         scheduleBoundaries(pausedAt);
       },
-      stop: () => {
-        stopped = true;
-        abort.abort();
-        clearTimers();
-        audio.pause();
-        audio.removeAttribute("src");
-        audio.load();
-        if (payload.revokeUrl) URL.revokeObjectURL(payload.audioUrl);
-      },
+      stop,
       seekToCharIndex: (charIndex) => {
         const boundary = payload.boundaries.find((entry) => entry.charIndex >= charIndex);
         if (!boundary || !Number.isFinite(audio.duration)) return;

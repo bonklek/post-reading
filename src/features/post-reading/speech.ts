@@ -118,7 +118,7 @@ export class SpeechController {
     this.chunks = splitText(remaining, startAt + trimOffset);
     this.activeHasSyncedBoundaries = this.engine.capabilities.boundaryEvents;
     this.setState(pauseAfterStart ? "paused" : "speaking", title, text, null, startAt + trimOffset, null);
-    this.startCurrentChunk(title, text, pauseAfterStart);
+    this.startCurrentChunk(title, text);
   }
 
   nextChunk(): void {
@@ -166,15 +166,20 @@ export class SpeechController {
     this.startCurrentChunk(this.state.title, this.state.text);
   }
 
-  private startCurrentChunk(title: string, fullText: string, pauseAfterStart = false): void {
+  private startCurrentChunk(title: string, fullText: string): void {
     const chunk = this.chunks[this.index];
     if (!chunk) return;
     const generation = ++this.generation;
     this.engine.speak({
       text: chunk.text,
       settings: this.settings,
+      playbackIntent: () => {
+        if (generation !== this.generation) return "stopped";
+        if (this.state.status === "paused") return "paused";
+        return this.state.status === "speaking" ? "playing" : "stopped";
+      },
       onBoundary: (event) => {
-        if (generation !== this.generation) return;
+        if (generation !== this.generation || this.state.status !== "speaking") return;
         const charIndex = chunk.offset + event.charIndex;
         this.setState("speaking", title, fullText, null, charIndex, event.charLength);
       },
@@ -201,9 +206,7 @@ export class SpeechController {
       this.session = session;
       this.activeHasSyncedBoundaries = session.hasSyncedBoundaries;
       this.setState(this.state.status, title, fullText, null, this.state.charIndex, this.state.charLength);
-      if (pauseAfterStart) {
-        session.pause();
-      }
+      if (this.state.status === "paused") session.pause();
     }).catch((error) => {
       if (generation !== this.generation) return;
       const message = error instanceof Error ? error.message : "Speech playback failed.";
