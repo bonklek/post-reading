@@ -138,6 +138,7 @@ export class CustomHttpTtsEngine implements TtsEngine {
     if (!response.ok) throw new Error(`Custom TTS endpoint returned HTTP ${response.status}.`);
 
     const payload = normalizeCustomResponse(await response.json());
+    const boundaries = request.settings.customTtsTimingMode === "engine" ? payload.boundaries : [];
     const audio = new Audio(payload.audioUrl);
     audio.volume = request.settings.volume;
     const timers = new Set<number>();
@@ -152,7 +153,7 @@ export class CustomHttpTtsEngine implements TtsEngine {
     const scheduleBoundaries = (fromElapsed = 0) => {
       clearTimers();
       startedAt = performance.now() - fromElapsed * 1000;
-      for (const boundary of payload.boundaries) {
+      for (const boundary of boundaries) {
         if (boundary.elapsedTime < fromElapsed) continue;
         const delay = Math.max(0, (boundary.elapsedTime - fromElapsed) * 1000);
         const timer = window.setTimeout(() => {
@@ -179,7 +180,7 @@ export class CustomHttpTtsEngine implements TtsEngine {
     scheduleBoundaries(0);
 
     return {
-      hasSyncedBoundaries: request.settings.customTtsTimingMode === "engine" && payload.boundaries.length > 0,
+      hasSyncedBoundaries: boundaries.length > 0,
       pause: () => {
         if (stopped) return;
         pausedAt = currentElapsed();
@@ -201,7 +202,7 @@ export class CustomHttpTtsEngine implements TtsEngine {
         if (payload.revokeUrl) URL.revokeObjectURL(payload.audioUrl);
       },
       seekToCharIndex: (charIndex) => {
-        const boundary = payload.boundaries.find((entry) => entry.charIndex >= charIndex);
+        const boundary = boundaries.find((entry) => entry.charIndex >= charIndex);
         if (!boundary || !Number.isFinite(audio.duration)) return;
         audio.currentTime = Math.min(audio.duration, Math.max(0, boundary.elapsedTime));
         scheduleBoundaries(audio.currentTime);
