@@ -19,7 +19,8 @@
     "dev:vivaldi": "node scripts/build-post-reading.mjs --target=vivaldi --watch",
     "dev:opera": "node scripts/build-post-reading.mjs --target=opera --watch",
     "dev:firefox": "node scripts/build-post-reading.mjs --target=firefox --watch",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:speech-intent": "node scripts/test-speech-intent.mjs"
   },
   "dependencies": {
     "@tesseract.js-data/eng": "^1.0.0",
